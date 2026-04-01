@@ -1,0 +1,22 @@
+{
+  "name": "buddy-memory",
+  "version": "1.0.0",
+  "description": "Give your Claude Code /buddy persistent memory with decay. It remembers your coding sessions.",
+  "homepage": "https://shipitandpray.github.io/buddy-memory/",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/ShipItAndPray/buddy-memory.git"
+  },
+  "keywords": [
+    "claude-code",
+    "buddy",
+    "mcp",
+    "memory",
+    "decay",
+    "persistent",
+    "mood",
+    "coding-companion"
+  ],
+  "author": "ShipItAndPray",
+  "license": "MIT"
+}

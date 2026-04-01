@@ -1,0 +1,716 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>BuddyMemory — Persistent Memory for Your Claude Code /buddy</title>
+<meta name="description" content="Give your Claude Code /buddy persistent memory with decay. It remembers your coding sessions, shifts mood, and fades old memories naturally.">
+<meta property="og:title" content="BuddyMemory — Persistent Memory for Claude Code /buddy">
+<meta property="og:description" content="Your buddy remembers your coding sessions. Debug sessions drain patience. Midnight commits spike chaos. Old memories decay naturally.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://shipitandpray.github.io/buddy-memory/">
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --bg:#0a0a0f;--surface:#111118;--surface2:#16161f;--border:#1e1e2e;
+  --text:#c8c8d0;--dim:#555;--accent:#7c3aed;--accent2:#a855f7;
+  --green:#22c55e;--red:#ef4444;--yellow:#eab308;--blue:#3b82f6;--pink:#ec4899;
+  --mono:'SF Mono',Monaco,'Cascadia Code','Fira Code',Consolas,monospace;
+}
+body{font-family:var(--mono);background:var(--bg);color:var(--text);min-height:100vh;overflow-x:hidden}
+a{color:var(--accent2);text-decoration:none}
+a:hover{text-decoration:underline}
+
+/* Layout */
+.container{max-width:900px;margin:0 auto;padding:2rem 1.5rem}
+header{text-align:center;margin-bottom:2rem}
+header h1{font-size:1.6rem;background:linear-gradient(135deg,var(--accent),var(--accent2),var(--pink));-webkit-background-clip:text;-webkit-text-fill-color:transparent;margin-bottom:0.3rem}
+header p{color:var(--dim);font-size:0.8rem}
+
+/* Cards */
+.panel{background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:1.2rem;margin-bottom:1.2rem}
+.panel h2{font-size:0.85rem;color:var(--accent2);text-transform:uppercase;letter-spacing:0.08em;margin-bottom:1rem;padding-bottom:0.5rem;border-bottom:1px solid var(--border)}
+
+/* Input row */
+.input-row{display:flex;gap:0.6rem;margin-bottom:1rem}
+.input-row input{flex:1;background:var(--bg);border:1px solid var(--border);border-radius:6px;padding:0.55rem 0.8rem;color:var(--text);font-family:var(--mono);font-size:0.85rem}
+.input-row input:focus{outline:none;border-color:var(--accent)}
+.input-row button{white-space:nowrap}
+
+/* Buttons */
+.btn{background:var(--accent);color:#fff;border:none;border-radius:6px;padding:0.55rem 1rem;font-family:var(--mono);font-size:0.78rem;cursor:pointer;transition:all 0.15s;font-weight:600}
+.btn:hover{background:var(--accent2);transform:translateY(-1px)}
+.btn:active{transform:translateY(0)}
+.btn-event{background:var(--surface2);border:1px solid var(--border);color:var(--text);padding:0.5rem 0.8rem;font-size:0.75rem}
+.btn-event:hover{border-color:var(--accent);color:var(--accent2);background:var(--surface)}
+.btn-danger{background:transparent;border:1px solid var(--border);color:var(--dim);font-size:0.7rem;padding:0.4rem 0.8rem}
+.btn-danger:hover{border-color:var(--red);color:var(--red)}
+
+/* Event buttons grid */
+.events-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:0.5rem;margin-bottom:1rem}
+.btn-event .icon{font-size:1rem;display:block;margin-bottom:0.2rem}
+
+/* Buddy display */
+.buddy-area{display:flex;gap:1.5rem;align-items:flex-start;flex-wrap:wrap}
+.buddy-sprite{flex:0 0 200px}
+.buddy-info{flex:1;min-width:250px}
+
+/* ASCII sprite box */
+.sprite-box{background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:1rem;text-align:center;position:relative;overflow:hidden}
+.sprite-box pre{font-size:1.1rem;line-height:1.3;color:var(--text);display:inline-block;text-align:left}
+.sprite-box .mood-label{position:absolute;bottom:6px;right:8px;font-size:0.65rem;color:var(--dim);text-transform:uppercase;letter-spacing:0.05em}
+.sprite-box .species-label{font-size:0.75rem;color:var(--accent2);margin-top:0.5rem;text-transform:capitalize}
+
+/* Mood indicator */
+.mood-display{display:flex;align-items:center;gap:0.6rem;margin-bottom:0.8rem}
+.mood-dot{width:10px;height:10px;border-radius:50%;animation:pulse 2s infinite}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:0.4}}
+.mood-text{font-size:1rem;font-weight:bold;text-transform:uppercase;letter-spacing:0.05em}
+
+/* Stat bars */
+.stat-row{display:flex;align-items:center;gap:0.5rem;margin-bottom:0.35rem}
+.stat-name{width:75px;font-size:0.65rem;text-transform:uppercase;color:var(--dim);letter-spacing:0.03em}
+.stat-track{flex:1;height:12px;background:var(--bg);border-radius:6px;overflow:hidden;border:1px solid var(--border);position:relative}
+.stat-fill{height:100%;border-radius:6px;transition:width 0.6s ease}
+.stat-mod{position:absolute;right:0;top:0;height:100%;border-radius:0 6px 6px 0;opacity:0.5;transition:width 0.6s ease}
+.stat-val{width:28px;text-align:right;font-size:0.75rem;font-weight:bold}
+.stat-delta{width:36px;font-size:0.65rem;text-align:right}
+.stat-delta.pos{color:var(--green)}
+.stat-delta.neg{color:var(--red)}
+
+/* Memory timeline */
+.timeline{max-height:320px;overflow-y:auto;padding-right:0.3rem}
+.timeline::-webkit-scrollbar{width:4px}
+.timeline::-webkit-scrollbar-thumb{background:var(--border);border-radius:2px}
+.memory-entry{display:flex;align-items:center;gap:0.6rem;padding:0.5rem 0.6rem;margin-bottom:0.3rem;border-radius:6px;background:var(--surface2);border-left:3px solid var(--accent);transition:opacity 0.5s,border-color 0.5s}
+.memory-entry .mem-icon{font-size:0.9rem;flex:0 0 20px;text-align:center}
+.memory-entry .mem-text{flex:1;font-size:0.72rem;color:var(--text)}
+.memory-entry .mem-time{font-size:0.6rem;color:var(--dim);white-space:nowrap}
+.memory-entry .mem-decay{width:50px;height:6px;background:var(--bg);border-radius:3px;overflow:hidden;flex:0 0 50px}
+.memory-entry .mem-decay-fill{height:100%;border-radius:3px;transition:width 0.5s}
+
+/* Rarity badge */
+.badge{display:inline-block;padding:0.1rem 0.4rem;border-radius:3px;font-size:0.6rem;font-weight:bold;text-transform:uppercase;letter-spacing:0.04em}
+.badge-Common{background:#333;color:#aaa}
+.badge-Uncommon{background:#1a3a1a;color:var(--green)}
+.badge-Rare{background:#1a2a3a;color:var(--blue)}
+.badge-Epic{background:#2a1a3a;color:var(--accent2)}
+.badge-Legendary{background:#3a2a0a;color:var(--yellow)}
+
+.shiny-tag{animation:shimmer 2s infinite;background:linear-gradient(90deg,var(--yellow),#fff,var(--yellow));-webkit-background-clip:text;-webkit-text-fill-color:transparent;font-size:0.7rem;font-weight:bold}
+@keyframes shimmer{0%,100%{opacity:1}50%{opacity:0.6}}
+
+/* Empty state */
+.empty{text-align:center;color:var(--dim);padding:2rem;font-size:0.8rem}
+
+/* Footer */
+footer{text-align:center;padding:2rem 1rem;color:var(--dim);font-size:0.7rem;border-top:1px solid var(--border);margin-top:1rem}
+
+/* Mood colors */
+.mood-happy{color:var(--green)}
+.mood-focused{color:var(--blue)}
+.mood-frustrated{color:var(--yellow)}
+.mood-exhausted{color:var(--dim)}
+.mood-chaotic{color:var(--red)}
+.dot-happy{background:var(--green)}
+.dot-focused{background:var(--blue)}
+.dot-frustrated{background:var(--yellow)}
+.dot-exhausted{background:#666}
+.dot-chaotic{background:var(--red)}
+
+/* Sprite mood tints */
+.sprite-happy pre{color:#8fefb0}
+.sprite-focused pre{color:#7cb8f0}
+.sprite-frustrated pre{color:#f0d060}
+.sprite-exhausted pre{color:#666}
+.sprite-chaotic pre{color:#f06060}
+
+/* Responsive */
+@media(max-width:600px){
+  .container{padding:1rem}
+  .buddy-area{flex-direction:column}
+  .buddy-sprite{flex:0 0 auto;width:100%}
+  .events-grid{grid-template-columns:1fr 1fr}
+}
+</style>
+</head>
+<body>
+
+<div class="container">
+  <header>
+    <h1>BuddyMemory</h1>
+    <p>persistent memory with decay for your Claude Code /buddy</p>
+  </header>
+
+  <!-- Username input -->
+  <div class="panel">
+    <h2>Your Buddy</h2>
+    <div class="input-row">
+      <input type="text" id="userId" placeholder="enter username..." autocomplete="off" spellcheck="false">
+      <button class="btn" onclick="loadBuddy()">Generate</button>
+    </div>
+  </div>
+
+  <!-- Buddy display -->
+  <div class="panel" id="buddyPanel" style="display:none">
+    <div class="buddy-area">
+      <div class="buddy-sprite">
+        <div class="sprite-box" id="spriteBox">
+          <pre id="spriteArt"></pre>
+          <div class="species-label" id="speciesLabel"></div>
+          <div class="mood-label" id="spriteMoodLabel"></div>
+        </div>
+        <div style="text-align:center;margin-top:0.5rem">
+          <span class="badge" id="rarityBadge"></span>
+          <span id="shinyTag"></span>
+        </div>
+      </div>
+      <div class="buddy-info">
+        <div class="mood-display">
+          <div class="mood-dot" id="moodDot"></div>
+          <span class="mood-text" id="moodText">happy</span>
+        </div>
+        <div id="statsContainer"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Session events -->
+  <div class="panel" id="eventsPanel" style="display:none">
+    <h2>Session Events</h2>
+    <div class="events-grid">
+      <button class="btn btn-event" onclick="addEvent('debug')">
+        <span class="icon">&#x1F41B;</span>Debug Session
+      </button>
+      <button class="btn btn-event" onclick="addEvent('midnight')">
+        <span class="icon">&#x1F319;</span>Midnight Commit
+      </button>
+      <button class="btn btn-event" onclick="addEvent('green')">
+        <span class="icon">&#x2705;</span>Green Tests
+      </button>
+      <button class="btn btn-event" onclick="addEvent('marathon')">
+        <span class="icon">&#x23F1;&#xFE0F;</span>4hr Marathon
+      </button>
+    </div>
+    <div style="display:flex;gap:0.5rem;justify-content:flex-end">
+      <button class="btn btn-danger" onclick="advanceTime()">+1 hour (decay)</button>
+      <button class="btn btn-danger" onclick="resetMemory()">Reset Memory</button>
+    </div>
+  </div>
+
+  <!-- Memory timeline -->
+  <div class="panel" id="timelinePanel" style="display:none">
+    <h2>Memory Timeline</h2>
+    <div class="timeline" id="timeline">
+      <div class="empty">No memories yet. Simulate some events above.</div>
+    </div>
+  </div>
+</div>
+
+<footer>
+  <a href="https://github.com/ShipItAndPray/buddy-memory" target="_blank">GitHub</a> &middot;
+  Part of the <a href="https://github.com/ShipItAndPray" target="_blank">ShipItAndPray</a> buddy ecosystem &middot;
+  <a href="https://github.com/ShipItAndPray/mcp-buddy">mcp-buddy</a> &middot;
+  <a href="https://github.com/ShipItAndPray/buddy-card">buddy-card</a>
+</footer>
+
+<script>
+// ====== MULBERRY32 PRNG ======
+function mulberry32(seed) {
+  return function() {
+    seed |= 0; seed = seed + 0x6D2B79F5 | 0;
+    var t = Math.imul(seed ^ seed >>> 15, 1 | seed);
+    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+    return ((t ^ t >>> 14) >>> 0) / 4294967296;
+  };
+}
+
+function hashString(str) {
+  let h = 0;
+  for (let i = 0; i < str.length; i++) {
+    h = ((h << 5) - h) + str.charCodeAt(i);
+    h |= 0;
+  }
+  return h;
+}
+
+// ====== 18 SPECIES ======
+const SPECIES = ['duck','goose','blob','cat','dragon','octopus','owl','penguin','turtle','snail','ghost','axolotl','capybara','cactus','robot','rabbit','mushroom','chonk'];
+
+const SPRITES = {
+  duck: [
+    '    >o)     ',
+    '   (_>      ',
+    '    ||      ',
+    '   /_\\     ',
+    '   ~ ~      ',
+  ],
+  goose: [
+    '   \\o>     ',
+    '   (|       ',
+    '   /|\\     ',
+    '  / | \\    ',
+    '  ~~~~      ',
+  ],
+  blob: [
+    '   .---.    ',
+    '  ( o_o )   ',
+    '  (     )   ',
+    '   \\   /   ',
+    '    `~`     ',
+  ],
+  cat: [
+    '   /\\_/\\  ',
+    '  ( o.o )   ',
+    '   > ^ <    ',
+    '  /|   |\\  ',
+    '  ~     ~   ',
+  ],
+  dragon: [
+    '  /\\  /\\  ',
+    ' (  \\/  )  ',
+    '  ) @@ (    ',
+    ' /|    |\\  ',
+    ' ~`~~~~`~  ',
+  ],
+  octopus: [
+    '   ,---.    ',
+    '  ( O O )   ',
+    '   \\   /   ',
+    '  /|/|\\|\\  ',
+    '  ~ ~ ~ ~   ',
+  ],
+  owl: [
+    '   {o,o}    ',
+    '   |)__)    ',
+    '   -"-"-    ',
+    '   /| |\\   ',
+    '   ~ ~ ~    ',
+  ],
+  penguin: [
+    '   (o_ o)   ',
+    '   /|  |\\  ',
+    '  ( |  | )  ',
+    '   \\|  |/  ',
+    '    `~~`    ',
+  ],
+  turtle: [
+    '     __     ',
+    '   /(..)\\  ',
+    '  /_/--\\_\\ ',
+    '  |_|  |_|  ',
+    '   ~    ~   ',
+  ],
+  snail: [
+    '     @  @   ',
+    '    /|      ',
+    '  _/ ___    ',
+    ' (___(  )   ',
+    '  ~~~~~~~~  ',
+  ],
+  ghost: [
+    '   .---.    ',
+    '  ( O O )   ',
+    '  |  o  |   ',
+    '  | ___ |   ',
+    '  /\\/\\/\\  ',
+  ],
+  axolotl: [
+    '  \\\\(^.^)//',
+    '   ( --- )  ',
+    '   /     \\  ',
+    '  |~|   |~| ',
+    '   ~~~-~~~  ',
+  ],
+  capybara: [
+    '   .-----.  ',
+    '  ( o   o ) ',
+    '  (  ===  ) ',
+    '   |     |  ',
+    '   ~~   ~~  ',
+  ],
+  cactus: [
+    '    |\\|    ',
+    '   \\| |/   ',
+    '    | |     ',
+    '   /| |     ',
+    '   ~~~~~    ',
+  ],
+  robot: [
+    '  [=====]   ',
+    '  |[o][o]|  ',
+    '  |  __  |  ',
+    '  /| [] |\\  ',
+    '  d|    |b  ',
+  ],
+  rabbit: [
+    '   (\\  /)  ',
+    '   ( o.o)   ',
+    '   (> < )   ',
+    '   /|  |\\  ',
+    '   ~    ~   ',
+  ],
+  mushroom: [
+    '   .-""-.   ',
+    '  /  **  \\  ',
+    '  \\______/ ',
+    '    |  |    ',
+    '    `~~`    ',
+  ],
+  chonk: [
+    '   .===.    ',
+    '  / o o \\   ',
+    ' (   w   )  ',
+    ' (       )  ',
+    '  `~~~~~`   ',
+  ],
+};
+
+// Mood-specific sprite variants (eyes/mouth tweaks shown as overlays in the label)
+const MOOD_SPRITES = {
+  happy:      { suffix: ' :D', eyes: '^.^' },
+  focused:    { suffix: ' :|', eyes: 'o_o' },
+  frustrated: { suffix: ' >:(', eyes: '>.<' },
+  exhausted:  { suffix: ' z_z', eyes: '-_-' },
+  chaotic:    { suffix: ' !!!', eyes: '@_@' },
+};
+
+// ====== RARITY ======
+const RARITY_WEIGHTS = [0.60, 0.25, 0.10, 0.04, 0.01];
+const RARITY_NAMES = ['Common','Uncommon','Rare','Epic','Legendary'];
+
+// ====== STAT CONFIG ======
+const STAT_NAMES = ['debugging','patience','chaos','wisdom','snark'];
+const STAT_COLORS = {
+  debugging: '#3b82f6',
+  patience: '#22c55e',
+  chaos: '#ef4444',
+  wisdom: '#eab308',
+  snark: '#a855f7',
+};
+
+// ====== EVENT DEFINITIONS ======
+const EVENT_TYPES = {
+  debug: {
+    label: 'Debug Session',
+    icon: '\u{1F41B}',
+    messages: [
+      'Hunted a bug through 4 stack frames',
+      'Spent 20min on an off-by-one error',
+      'Finally found the null pointer',
+      'Debugger attached, breakpoints set',
+      'Console.log("here") x47',
+    ],
+    modifiers: { debugging: 15, patience: -10, chaos: 5, wisdom: 3, snark: 8 },
+    decayRate: 0.15,
+  },
+  midnight: {
+    label: 'Midnight Commit',
+    icon: '\u{1F319}',
+    messages: [
+      'Force-pushed at 2:37 AM',
+      'Committed directly to main at midnight',
+      '"fix: final final v2" at 1:15 AM',
+      'Deployed to prod while half asleep',
+      'The 3 AM refactor nobody asked for',
+    ],
+    modifiers: { debugging: 5, patience: -5, chaos: 20, wisdom: -8, snark: 12 },
+    decayRate: 0.2,
+  },
+  green: {
+    label: 'Green Tests',
+    icon: '\u2705',
+    messages: [
+      'All 247 tests passing',
+      'CI pipeline green across all stages',
+      'Coverage went from 78% to 85%',
+      'Zero flaky tests this run',
+      'Even the integration tests passed first try',
+    ],
+    modifiers: { debugging: 3, patience: 15, chaos: -10, wisdom: 10, snark: -5 },
+    decayRate: 0.1,
+  },
+  marathon: {
+    label: '4hr Marathon',
+    icon: '\u23F1\uFE0F',
+    messages: [
+      '4 hours deep, no breaks taken',
+      'Marathon session: refactored 12 files',
+      'Forgot to eat. Again.',
+      'IDE has been open since dawn',
+      'RSI says hello after 5 hours straight',
+    ],
+    modifiers: { debugging: 8, patience: -15, chaos: 12, wisdom: -5, snark: 10 },
+    decayRate: 0.25,
+  },
+};
+
+// ====== STATE ======
+let currentBuddy = null;
+let memories = [];
+let simulatedTimeOffset = 0; // hours offset from "now"
+
+// ====== BUDDY GENERATION (matches buddy-card/mcp-buddy) ======
+function getBuddy(userId) {
+  const hash = hashString(userId);
+  const rng = mulberry32(hash);
+
+  const speciesIdx = Math.floor(rng() * SPECIES.length);
+  const rarityRoll = rng();
+  let rarity = 0, cumulative = 0;
+  for (let i = 0; i < RARITY_WEIGHTS.length; i++) {
+    cumulative += RARITY_WEIGHTS[i];
+    if (rarityRoll < cumulative) { rarity = i; break; }
+  }
+
+  const shiny = rng() < 0.01;
+  const stats = {};
+  for (const name of STAT_NAMES) {
+    const base = Math.floor(rng() * 100);
+    const bonus = rarity === 4 ? 20 : rarity === 3 ? 10 : rarity >= 2 ? 5 : 0;
+    stats[name] = Math.min(99, base + bonus);
+  }
+
+  return {
+    species: SPECIES[speciesIdx],
+    rarity,
+    rarityName: RARITY_NAMES[rarity],
+    shiny,
+    baseStats: { ...stats },
+    stats: { ...stats },
+    userId,
+  };
+}
+
+// ====== MEMORY & DECAY ======
+function getSimulatedNow() {
+  return Date.now() + simulatedTimeOffset * 3600000;
+}
+
+function addEvent(type) {
+  if (!currentBuddy) return;
+  const evt = EVENT_TYPES[type];
+  const msg = evt.messages[Math.floor(Math.random() * evt.messages.length)];
+
+  memories.unshift({
+    type,
+    label: evt.label,
+    icon: evt.icon,
+    message: msg,
+    modifiers: { ...evt.modifiers },
+    decayRate: evt.decayRate,
+    createdAt: getSimulatedNow(),
+    initialStrength: 1.0,
+  });
+
+  // Cap at 50 memories
+  if (memories.length > 50) memories.pop();
+
+  recalculate();
+}
+
+function getMemoryStrength(mem) {
+  const now = getSimulatedNow();
+  const hoursElapsed = (now - mem.createdAt) / 3600000;
+  // Exponential decay: strength = e^(-rate * hours)
+  return mem.initialStrength * Math.exp(-mem.decayRate * hoursElapsed);
+}
+
+function recalculate() {
+  if (!currentBuddy) return;
+
+  // Start from base stats
+  const effective = { ...currentBuddy.baseStats };
+  const deltas = {};
+  for (const s of STAT_NAMES) deltas[s] = 0;
+
+  // Apply weighted modifiers from all memories
+  for (const mem of memories) {
+    const strength = getMemoryStrength(mem);
+    if (strength < 0.01) continue; // dead memory
+    for (const [stat, mod] of Object.entries(mem.modifiers)) {
+      deltas[stat] += mod * strength;
+    }
+  }
+
+  // Apply deltas
+  for (const s of STAT_NAMES) {
+    effective[s] = Math.max(0, Math.min(99, Math.round(currentBuddy.baseStats[s] + deltas[s])));
+  }
+  currentBuddy.stats = effective;
+  currentBuddy.deltas = deltas;
+
+  // Calculate mood
+  const mood = calculateMood(effective, deltas);
+  currentBuddy.mood = mood;
+
+  render();
+}
+
+function calculateMood(stats, deltas) {
+  const netPatience = deltas.patience || 0;
+  const netChaos = deltas.chaos || 0;
+  const netDebugging = deltas.debugging || 0;
+  const netWisdom = deltas.wisdom || 0;
+  const totalDrain = Math.abs(deltas.patience) + Math.abs(deltas.wisdom) + Math.abs(deltas.debugging);
+
+  // Exhausted: heavy accumulated drain
+  if (totalDrain > 60 && netPatience < -20) return 'exhausted';
+  // Chaotic: chaos dominates
+  if (netChaos > 25 || stats.chaos > 85) return 'chaotic';
+  // Frustrated: low patience, high debugging effort
+  if (netPatience < -10 && netDebugging > 10) return 'frustrated';
+  // Focused: high debugging or wisdom, balanced
+  if ((netDebugging > 8 || netWisdom > 8) && netChaos < 15) return 'focused';
+  // Happy: positive patience, low chaos
+  if (netPatience >= 0 && netChaos <= 5) return 'happy';
+  // Default
+  return 'focused';
+}
+
+function advanceTime() {
+  simulatedTimeOffset += 1;
+  recalculate();
+}
+
+function resetMemory() {
+  memories = [];
+  simulatedTimeOffset = 0;
+  if (currentBuddy) {
+    currentBuddy.stats = { ...currentBuddy.baseStats };
+    currentBuddy.deltas = null;
+    currentBuddy.mood = 'happy';
+  }
+  recalculate();
+}
+
+// ====== RENDERING ======
+function loadBuddy() {
+  const id = document.getElementById('userId').value.trim();
+  if (!id) return;
+  currentBuddy = getBuddy(id);
+  currentBuddy.mood = 'happy';
+  currentBuddy.deltas = null;
+  memories = [];
+  simulatedTimeOffset = 0;
+
+  document.getElementById('buddyPanel').style.display = 'block';
+  document.getElementById('eventsPanel').style.display = 'block';
+  document.getElementById('timelinePanel').style.display = 'block';
+
+  render();
+}
+
+function render() {
+  if (!currentBuddy) return;
+  const b = currentBuddy;
+  const mood = b.mood || 'happy';
+
+  // Sprite
+  const sprite = SPRITES[b.species] || SPRITES.blob;
+  document.getElementById('spriteArt').textContent = sprite.join('\n');
+  document.getElementById('speciesLabel').textContent = b.species;
+  document.getElementById('spriteMoodLabel').textContent = mood;
+
+  // Sprite mood tint
+  const spriteBox = document.getElementById('spriteBox');
+  spriteBox.className = 'sprite-box sprite-' + mood;
+
+  // Rarity badge
+  const badge = document.getElementById('rarityBadge');
+  badge.textContent = b.rarityName;
+  badge.className = 'badge badge-' + b.rarityName;
+  document.getElementById('shinyTag').innerHTML = b.shiny ? '<span class="shiny-tag">SHINY</span>' : '';
+
+  // Mood
+  document.getElementById('moodDot').className = 'mood-dot dot-' + mood;
+  const moodEl = document.getElementById('moodText');
+  moodEl.textContent = mood;
+  moodEl.className = 'mood-text mood-' + mood;
+
+  // Stats
+  const sc = document.getElementById('statsContainer');
+  sc.innerHTML = '';
+  for (const name of STAT_NAMES) {
+    const base = b.baseStats[name];
+    const eff = b.stats[name];
+    const delta = b.deltas ? Math.round(b.deltas[name]) : 0;
+    const color = STAT_COLORS[name];
+
+    let deltaHTML = '';
+    if (delta !== 0) {
+      const cls = delta > 0 ? 'pos' : 'neg';
+      deltaHTML = `<span class="stat-delta ${cls}">${delta > 0 ? '+' : ''}${delta}</span>`;
+    } else {
+      deltaHTML = '<span class="stat-delta"></span>';
+    }
+
+    sc.innerHTML += `
+      <div class="stat-row">
+        <span class="stat-name">${name}</span>
+        <div class="stat-track">
+          <div class="stat-fill" style="width:${eff}%;background:${color}"></div>
+        </div>
+        <span class="stat-val" style="color:${color}">${eff}</span>
+        ${deltaHTML}
+      </div>`;
+  }
+
+  // Timeline
+  renderTimeline();
+}
+
+function renderTimeline() {
+  const tl = document.getElementById('timeline');
+  if (memories.length === 0) {
+    tl.innerHTML = '<div class="empty">No memories yet. Simulate some events above.</div>';
+    return;
+  }
+
+  const now = getSimulatedNow();
+  let html = '';
+  for (const mem of memories) {
+    const strength = getMemoryStrength(mem);
+    if (strength < 0.005) continue; // hide near-dead memories
+
+    const hoursAgo = ((now - mem.createdAt) / 3600000).toFixed(1);
+    const opacity = Math.max(0.15, strength);
+    const pct = Math.round(strength * 100);
+
+    // Color based on strength
+    const borderColor = strength > 0.7 ? 'var(--accent2)' :
+                        strength > 0.4 ? 'var(--accent)' :
+                        strength > 0.2 ? 'var(--border)' : '#1a1a1a';
+
+    const decayColor = strength > 0.7 ? 'var(--accent2)' :
+                       strength > 0.4 ? 'var(--yellow)' :
+                       strength > 0.2 ? 'var(--dim)' : '#333';
+
+    html += `
+      <div class="memory-entry" style="opacity:${opacity};border-left-color:${borderColor}">
+        <span class="mem-icon">${mem.icon}</span>
+        <span class="mem-text">${mem.message}</span>
+        <span class="mem-time">${hoursAgo}h ago</span>
+        <div class="mem-decay"><div class="mem-decay-fill" style="width:${pct}%;background:${decayColor}"></div></div>
+      </div>`;
+  }
+  tl.innerHTML = html || '<div class="empty">All memories have decayed.</div>';
+}
+
+// ====== INPUT HANDLING ======
+document.getElementById('userId').addEventListener('keydown', e => {
+  if (e.key === 'Enter') loadBuddy();
+});
+
+// Auto-load from URL params
+const params = new URLSearchParams(window.location.search);
+const idParam = params.get('id') || params.get('user');
+if (idParam) {
+  document.getElementById('userId').value = idParam;
+  loadBuddy();
+} else {
+  document.getElementById('userId').focus();
+}
+</script>
+</body>
+</html>
